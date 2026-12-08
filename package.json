@@ -1,0 +1,39 @@
+{
+  "name": "leadx",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LeadX — B2B Lead Generation, Domain Enrichment & Verification Platform",
+  "packageManager": "pnpm@10.30.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @leadx/api --filter @leadx/web dev",
+    "dev:api": "pnpm --filter @leadx/api dev",
+    "dev:web": "pnpm --filter @leadx/web dev",
+    "build": "pnpm --filter @leadx/shared build && pnpm --filter @leadx/api build && pnpm --filter @leadx/web build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter @leadx/api db:generate",
+    "db:migrate": "pnpm --filter @leadx/api db:migrate",
+    "db:migrate:deploy": "pnpm --filter @leadx/api db:migrate:deploy",
+    "db:seed": "pnpm --filter @leadx/api db:seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0"
+  }
+}

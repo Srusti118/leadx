@@ -1,0 +1,305 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth Core Models
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String        @id
+  name          String
+  email         String        @unique
+  emailVerified Boolean       @default(false)
+  image         String?
+  role          String        @default("member")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  sessions     Session[]
+  accounts     Account[]
+  companies    Company[]
+  leads        Lead[]
+  pipelineRuns PipelineRun[]
+  campaigns    Campaign[]
+  exportJobs   ExportJob[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// LeadX Domain Models
+// ---------------------------------------------------------------------------
+
+enum VerificationStatus {
+  VERIFIED
+  RISKY
+  INVALID
+  UNVERIFIED
+}
+
+enum PipelineMode {
+  DORK_AND_DOMAIN
+  DIRECT_DOMAINS
+  SAMPLE_DATASET
+}
+
+enum PipelineStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum CampaignChannel {
+  EMAIL_OUTREACH
+  WEBHOOK_SYNC
+  CRM_ENRICHMENT
+}
+
+enum ExportFormat {
+  CSV
+  WEBHOOK
+}
+
+enum ExportStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Company {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  domain      String
+  websiteUrl  String
+  industry    String    @default("SaaS")
+  location    String    @default("")
+  companySize String    @default("11-50")
+  description String    @default("")
+  techStack   String[]  @default([])
+  linkedinUrl String?
+  twitterUrl  String?
+  githubUrl   String?
+  logoUrl     String?
+  mxProvider  String?
+  hasSpf      Boolean   @default(false)
+  hasDmarc    Boolean   @default(false)
+  enrichedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  leads Lead[]
+
+  @@unique([userId, domain])
+  @@index([userId, industry])
+  @@map("companies")
+}
+
+model PipelineRun {
+  id                  String         @id @default(cuid())
+  userId              String
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                String
+  mode                PipelineMode   @default(DORK_AND_DOMAIN)
+  dorkQuery           String         @default("")
+  targetDomains       String[]       @default([])
+  status              PipelineStatus @default(QUEUED)
+  discoveredUrlsCount Int            @default(0)
+  crawledDomainsCount Int            @default(0)
+  leadsExtractedCount Int            @default(0)
+  deduplicatedCount   Int            @default(0)
+  verifiedCount       Int            @default(0)
+  logs                Json           @default("[]")
+  errorMessage        String?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  leads Lead[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("pipeline_runs")
+}
+
+model Lead {
+  id                    String             @id @default(cuid())
+  userId                String
+  user                  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId             String
+  company               Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  pipelineRunId         String?
+  pipelineRun           PipelineRun?       @relation(fields: [pipelineRunId], references: [id], onDelete: SetNull)
+  fullName              String
+  email                 String
+  normalizedEmail       String
+  jobTitle              String             @default("")
+  seniority             String             @default("")
+  companyName           String
+  companyDomain         String
+  industry              String             @default("SaaS")
+  location              String             @default("")
+  companySize           String             @default("11-50")
+  phone                 String             @default("")
+  linkedinUrl           String             @default("")
+  sourceUrl             String             @default("")
+  dorkQuery             String             @default("")
+  verificationStatus    VerificationStatus @default(UNVERIFIED)
+  confidenceScore       Int                @default(0)
+  verificationBreakdown Json?
+  verifiedAt            DateTime?
+  notes                 String             @default("")
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  campaignLeads CampaignLead[]
+
+  @@unique([userId, normalizedEmail])
+  @@index([userId, verificationStatus, confidenceScore])
+  @@index([userId, industry, location, companySize])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("leads")
+}
+
+model Campaign {
+  id              String               @id @default(cuid())
+  userId          String
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  description     String               @default("")
+  channel         CampaignChannel      @default(EMAIL_OUTREACH)
+  targetIndustry  String               @default("")
+  targetRole      String               @default("")
+  minConfidence   Int                  @default(75)
+  allowedStatuses VerificationStatus[] @default([VERIFIED])
+  webhookUrl      String               @default("")
+  webhookSecret   String
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  leads      CampaignLead[]
+  exportJobs ExportJob[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("campaigns")
+}
+
+model CampaignLead {
+  id         String   @id @default(cuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  leadId     String
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  addedAt    DateTime @default(now())
+
+  @@unique([campaignId, leadId])
+  @@index([leadId])
+  @@map("campaign_leads")
+}
+
+model ExportJob {
+  id                 String               @id @default(cuid())
+  userId             String
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaignId         String?
+  campaign           Campaign?            @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  format             ExportFormat
+  status             ExportStatus         @default(QUEUED)
+  webhookUrl         String               @default("")
+  minConfidence      Int                  @default(70)
+  allowedStatuses    VerificationStatus[] @default([VERIFIED])
+  columns            String[]             @default([])
+  batchSize          Int                  @default(25)
+  rateLimitPerSecond Int                  @default(5)
+  totalRecords       Int                  @default(0)
+  processedRecords   Int                  @default(0)
+  fileName           String?
+  csvContent         String?
+  errorMessage       String?
+  startedAt          DateTime?
+  completedAt        DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  deliveries WebhookDelivery[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("export_jobs")
+}
+
+model WebhookDelivery {
+  id              String    @id @default(cuid())
+  exportJobId     String
+  exportJob       ExportJob @relation(fields: [exportJobId], references: [id], onDelete: Cascade)
+  batchNumber     Int
+  recordsCount    Int
+  targetUrl       String
+  httpStatus      Int?
+  responseSnippet String?
+  latencyMs       Int       @default(0)
+  attempt         Int       @default(1)
+  success         Boolean   @default(false)
+  errorMessage    String?
+  deliveredAt     DateTime  @default(now())
+
+  @@index([exportJobId])
+  @@map("webhook_deliveries")
+}

@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: leadx-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-leadx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-leadx_secure_password}
+      POSTGRES_DB: ${POSTGRES_DB:-leadx}
+    ports:
+      - '5432:5432'
+    volumes:
+      - leadx_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-leadx} -d ${POSTGRES_DB:-leadx}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: leadx-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-leadx}:${POSTGRES_PASSWORD:-leadx_secure_password}@postgres:5432/${POSTGRES_DB:-leadx}?schema=public
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-leadx_compose_secret_change_in_production_32chars}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      ALLOW_LOCAL_WEBHOOKS: 'true'
+    ports:
+      - '4000:4000'
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ''
+    container_name: leadx-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '3000:80'
+
+volumes:
+  leadx_pgdata:
